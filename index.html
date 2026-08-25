@@ -1,0 +1,343 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>getit — download a file with whatever the machine already has</title>
+<meta name="description" content="One POSIX sh script that downloads a URL by trying every method the machine has: curl, wget, python, perl, node, openssl, bash /dev/tcp.">
+<style>
+  :root {
+    --bg: #0d1117;
+    --panel: #161b22;
+    --border: #30363d;
+    --fg: #e6edf3;
+    --muted: #8b949e;
+    --accent: #58d364;
+    --accent-dim: #2ea043;
+    --code-bg: #010409;
+    --mono: ui-monospace, "SF Mono", "Cascadia Code", "JetBrains Mono", Menlo, Consolas, monospace;
+    --sans: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+  }
+  * { box-sizing: border-box; }
+  html { scroll-behavior: smooth; }
+  body {
+    margin: 0;
+    background: var(--bg);
+    color: var(--fg);
+    font-family: var(--sans);
+    line-height: 1.65;
+    font-size: 16px;
+  }
+  main { max-width: 820px; margin: 0 auto; padding: 0 20px 96px; }
+  a { color: var(--accent); text-decoration: none; }
+  a:hover { text-decoration: underline; }
+  code { font-family: var(--mono); }
+  h1, h2, h3 { font-family: var(--mono); line-height: 1.25; }
+  h1 { font-size: 2.6rem; margin: 0; letter-spacing: -1px; }
+  h2 {
+    font-size: 1.4rem;
+    margin: 56px 0 16px;
+    padding-top: 20px;
+    border-top: 1px solid var(--border);
+    color: var(--accent);
+  }
+  h3 { font-size: 1.05rem; margin: 28px 0 8px; color: var(--fg); }
+  p { margin: 12px 0; }
+  .muted { color: var(--muted); }
+
+  header { padding: 72px 0 8px; }
+  .prompt { color: var(--accent); }
+  .tagline { font-size: 1.15rem; color: var(--muted); margin: 8px 0 28px; }
+  .lede {
+    font-size: 1.02rem;
+    background: var(--panel);
+    border: 1px solid var(--border);
+    border-left: 3px solid var(--accent-dim);
+    border-radius: 8px;
+    padding: 16px 20px;
+  }
+
+  .code {
+    position: relative;
+    background: var(--code-bg);
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    margin: 14px 0;
+    overflow: hidden;
+  }
+  .code pre {
+    margin: 0;
+    padding: 16px 52px 16px 18px;
+    overflow-x: auto;
+    font-family: var(--mono);
+    font-size: 0.9rem;
+    line-height: 1.6;
+    color: var(--fg);
+  }
+  .code .cmt { color: var(--muted); }
+  .code .cprompt { color: var(--accent); user-select: none; }
+  .copy {
+    position: absolute;
+    top: 8px; right: 8px;
+    background: var(--panel);
+    border: 1px solid var(--border);
+    color: var(--muted);
+    font-family: var(--mono);
+    font-size: 0.72rem;
+    padding: 4px 9px;
+    border-radius: 6px;
+    cursor: pointer;
+    transition: color .12s, border-color .12s;
+  }
+  .copy:hover { color: var(--fg); border-color: var(--muted); }
+  .copy.ok { color: var(--accent); border-color: var(--accent-dim); }
+
+  .table-wrap { overflow-x: auto; margin: 16px 0; }
+  table { border-collapse: collapse; width: 100%; font-size: 0.88rem; }
+  th, td { text-align: left; padding: 8px 12px; border-bottom: 1px solid var(--border); }
+  th { color: var(--muted); font-family: var(--mono); font-weight: 600; white-space: nowrap; }
+  td:first-child { color: var(--muted); font-family: var(--mono); }
+  td code { color: var(--accent); }
+  .yes { color: var(--accent); }
+  .no { color: #f85149; }
+
+  .warn {
+    background: rgba(187, 128, 9, 0.08);
+    border: 1px solid rgba(187, 128, 9, 0.4);
+    border-left: 3px solid #bb8009;
+    border-radius: 8px;
+    padding: 12px 18px;
+    margin: 16px 0;
+    font-size: 0.94rem;
+  }
+  .warn strong { color: #e3b341; font-family: var(--mono); }
+
+  dl { margin: 10px 0; }
+  dt { font-family: var(--mono); color: var(--accent); margin-top: 12px; }
+  dd { margin: 2px 0 0; color: var(--fg); }
+
+  footer {
+    margin-top: 72px;
+    padding-top: 20px;
+    border-top: 1px solid var(--border);
+    color: var(--muted);
+    font-size: 0.85rem;
+  }
+</style>
+</head>
+<body>
+<main>
+
+  <header>
+    <h1><span class="prompt">$</span> getit</h1>
+    <p class="tagline">Download a file with whatever the machine already has.</p>
+    <div class="code" data-copy="getit https://example.com/app.tar.gz">
+      <pre><span class="cprompt">$ </span>getit https://example.com/app.tar.gz</pre>
+    </div>
+  </header>
+
+  <p class="lede">
+    <code>getit</code> is one POSIX <code>sh</code> script. It tries each download
+    method in turn and stops at the first that works. Use it when you land in a
+    minimal container and both <code>curl</code> and <code>wget</code> are missing.
+  </p>
+
+  <h2>Usage</h2>
+  <div class="code" data-copy="getit [-v] [-o OUTFILE] URL">
+    <pre><span class="cprompt">$ </span>getit [-v] [-o OUTFILE] URL</pre>
+  </div>
+  <dl>
+    <dt>-o OUTFILE</dt>
+    <dd>Write to this path. The default is the basename of the URL.</dd>
+    <dt>-v</dt>
+    <dd>Print each method it tries and the method that wins.</dd>
+  </dl>
+
+  <h3>Examples</h3>
+  <div class="code" data-copy="getit https://example.com/app.tar.gz
+getit -o /tmp/out.bin https://example.com/file.bin
+getit -v https://example.com/">
+<pre><span class="cprompt">$ </span>getit https://example.com/app.tar.gz
+<span class="cprompt">$ </span>getit -o /tmp/out.bin https://example.com/file.bin
+<span class="cprompt">$ </span>getit -v https://example.com/   <span class="cmt"># show which method won</span></pre>
+  </div>
+
+  <h3>Exit codes</h3>
+  <dl>
+    <dt>0</dt><dd>The file downloaded.</dd>
+    <dt>1</dt><dd>No method worked.</dd>
+    <dt>2</dt><dd>Wrong arguments.</dd>
+  </dl>
+
+  <h2>Methods it tries, in order</h2>
+  <p>
+    The order follows two rules. Common tools come first. Capable tools come
+    first. A capable tool follows redirects, speaks HTTPS, and checks the HTTP
+    status for you.
+  </p>
+  <div class="table-wrap">
+  <table>
+    <thead>
+      <tr><th>#</th><th>Method</th><th>HTTPS</th><th>Redirects</th><th>Notes</th></tr>
+    </thead>
+    <tbody>
+      <tr><td>1</td><td><code>curl</code></td><td class="yes">yes</td><td class="yes">yes</td><td>First choice on most systems.</td></tr>
+      <tr><td>2</td><td><code>wget</code></td><td class="yes">yes</td><td class="yes">yes</td><td>Common on older and GNU systems.</td></tr>
+      <tr><td>3</td><td><code>busybox wget</code></td><td>build</td><td class="yes">yes</td><td>Present on Alpine and BusyBox images.</td></tr>
+      <tr><td>4</td><td><code>fetch</code></td><td class="yes">yes</td><td class="yes">yes</td><td>Default on FreeBSD.</td></tr>
+      <tr><td>5</td><td><code>python3</code></td><td class="yes">yes</td><td class="yes">yes</td><td><code>urllib</code>, system CA store.</td></tr>
+      <tr><td>6</td><td><code>python2</code></td><td class="yes">yes</td><td class="yes">yes</td><td><code>urllib2</code>, for old systems.</td></tr>
+      <tr><td>7</td><td><code>perl</code></td><td class="yes">yes</td><td class="yes">yes</td><td><code>HTTP::Tiny</code>, a core module.</td></tr>
+      <tr><td>8</td><td><code>ruby</code></td><td class="yes">yes</td><td class="yes">yes</td><td><code>open-uri</code>.</td></tr>
+      <tr><td>9</td><td><code>php</code></td><td class="yes">yes</td><td class="yes">yes</td><td>Needs <code>allow_url_fopen</code>.</td></tr>
+      <tr><td>10</td><td><code>node</code></td><td class="yes">yes</td><td class="yes">yes</td><td>Global <code>fetch</code>, Node 18+.</td></tr>
+      <tr><td>11</td><td><code>bun</code></td><td class="yes">yes</td><td class="yes">yes</td><td>Global <code>fetch</code>.</td></tr>
+      <tr><td>12</td><td><code>deno</code></td><td class="yes">yes</td><td class="yes">yes</td><td>Runs with network and write access.</td></tr>
+      <tr><td>13</td><td><code>openssl s_client</code></td><td class="yes">yes</td><td class="no">no</td><td>Raw TLS socket. Last resort for HTTPS.</td></tr>
+      <tr><td>14</td><td><code>nc</code></td><td class="no">no</td><td class="no">no</td><td>Raw TCP socket. HTTP only.</td></tr>
+      <tr><td>15</td><td><code>bash /dev/tcp</code></td><td class="no">no</td><td class="no">no</td><td>Bash builtin. HTTP only. No tools needed.</td></tr>
+    </tbody>
+  </table>
+  </div>
+  <p class="muted">
+    For HTTPS, methods 14 and 15 do not run. For plain HTTP, method 13 does not run.
+  </p>
+  <div class="warn">
+    <strong>Warning</strong> — methods 13 to 15 speak HTTP by hand. They accept
+    only a 2xx response and do not follow redirects. The header strip uses
+    <code>sed</code>, so a binary file can arrive imperfect. Use them for a text
+    file or a script. For a binary file, one of methods 1 to 12 must be present.
+  </div>
+
+  <h2>Get it onto a machine with no editor</h2>
+  <p>
+    You do not need an editor. You often do not need a file. Pick the first tier
+    that works.
+  </p>
+
+  <h3>Tier 1 — paste the function, run it now</h3>
+  <p>
+    Paste the whole script into the shell. It defines a <code>getit</code>
+    function and downloads nothing on paste. Then call it.
+  </p>
+  <div class="code" data-copy=". ./getit
+getit https://example.com/app.tar.gz">
+<pre><span class="cprompt">$ </span><span class="cmt"># paste the script, or source a saved copy:</span>
+<span class="cprompt">$ </span>. ./getit
+<span class="cprompt">$ </span>getit https://example.com/app.tar.gz</pre>
+  </div>
+
+  <h3>Tier 2 — write a file with a here-document</h3>
+  <p>
+    <code>cat &gt; FILE</code> writes a file with no editor. It works in
+    <code>bash</code>, <code>dash</code>, BusyBox <code>ash</code>,
+    <code>zsh</code>, and <code>ksh</code>.
+  </p>
+  <div class="code" data-copy="cat > getit <<'EOF'
+# paste the whole script here
+EOF
+chmod +x getit">
+<pre><span class="cprompt">$ </span>cat &gt; getit &lt;&lt;'EOF'
+<span class="cmt"># paste the whole script here</span>
+EOF
+<span class="cprompt">$ </span>chmod +x getit</pre>
+  </div>
+  <div class="warn">
+    <strong>Warning</strong> — keep the quotes around <code>'EOF'</code>. They
+    stop the shell from expanding <code>$var</code>, backticks, and <code>!</code>
+    in the pasted text. Without the quotes, the shell changes the script.
+  </div>
+
+  <h3>Tier 3 — paste a Base64 blob</h3>
+  <p>
+    A raw paste can break. The cause is a control character, a stripped leading
+    space, or a transport that eats bytes. Encode the script first. The blob is
+    plain ASCII and survives any transport.
+  </p>
+  <div class="code" data-copy="base64 getit | pbcopy                          # macOS
+base64 getit | xclip -selection clipboard     # Linux">
+<pre><span class="cmt"># on your machine</span>
+<span class="cprompt">$ </span>base64 getit | pbcopy                        <span class="cmt"># macOS</span>
+<span class="cprompt">$ </span>base64 getit | xclip -selection clipboard    <span class="cmt"># Linux</span></pre>
+  </div>
+  <div class="code" data-copy="base64 -d > getit <<'EOF'
+# paste the base64 blob here
+EOF
+chmod +x getit">
+<pre><span class="cmt"># on the target</span>
+<span class="cprompt">$ </span>base64 -d &gt; getit &lt;&lt;'EOF'
+<span class="cmt"># paste the base64 blob here</span>
+EOF
+<span class="cprompt">$ </span>chmod +x getit</pre>
+  </div>
+  <p class="muted">
+    <code>base64</code> ships in coreutils and BusyBox. It is present more often
+    than <code>curl</code>.
+  </p>
+
+  <h3>Tier 4 — bootstrap over the network with Bash</h3>
+  <p>
+    <code>getit</code> needs a shell. A <code>bash</code> shell is itself a
+    download method through <code>/dev/tcp</code>. So a small pasted snippet can
+    fetch the full script over plain HTTP.
+  </p>
+  <div class="code" data-copy="exec 3<>/dev/tcp/example.com/80
+printf 'GET /getit HTTP/1.0\r\nHost: example.com\r\nConnection: close\r\n\r\n' >&3
+sed '1,/^\r\{0,1\}$/d' <&3 > getit
+chmod +x getit">
+<pre><span class="cprompt">$ </span>exec 3&lt;&gt;/dev/tcp/example.com/80
+<span class="cprompt">$ </span>printf 'GET /getit HTTP/1.0\r\nHost: example.com\r\nConnection: close\r\n\r\n' &gt;&amp;3
+<span class="cprompt">$ </span>sed '1,/^\r\{0,1\}$/d' &lt;&amp;3 &gt; getit
+<span class="cprompt">$ </span>chmod +x getit</pre>
+  </div>
+  <div class="warn">
+    <strong>Warning</strong> — this snippet works over plain HTTP only. It does
+    not follow redirects. Use it only when the script is on a plain HTTP URL.
+  </div>
+
+  <h2>Requirements</h2>
+  <p>The script itself needs a POSIX shell and five common tools.</p>
+  <div class="table-wrap">
+  <table>
+    <tbody>
+      <tr><td><code>sh</code></td><td>POSIX shell to run the script.</td></tr>
+      <tr><td><code>sed</code></td><td>Parse the URL and strip HTTP headers.</td></tr>
+      <tr><td><code>basename</code></td><td>Derive the default output name.</td></tr>
+      <tr><td><code>cat</code></td><td>Read the raw socket response.</td></tr>
+      <tr><td><code>rm</code></td><td>Clean up temporary and empty files.</td></tr>
+    </tbody>
+  </table>
+  </div>
+  <p class="muted">
+    All five ship in coreutils and BusyBox. Each download method needs its own
+    tool from the table above.
+  </p>
+
+  <footer>
+    <p>getit — one script, no dependencies to download the dependencies.</p>
+  </footer>
+
+</main>
+
+<script>
+  document.querySelectorAll('.code[data-copy]').forEach(function (block) {
+    var btn = document.createElement('button');
+    btn.className = 'copy';
+    btn.type = 'button';
+    btn.textContent = 'copy';
+    btn.addEventListener('click', function () {
+      var text = block.getAttribute('data-copy');
+      navigator.clipboard.writeText(text).then(function () {
+        btn.textContent = 'copied';
+        btn.classList.add('ok');
+        setTimeout(function () {
+          btn.textContent = 'copy';
+          btn.classList.remove('ok');
+        }, 1400);
+      });
+    });
+    block.appendChild(btn);
+  });
+</script>
+</body>
+</html>
