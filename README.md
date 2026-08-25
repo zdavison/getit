@@ -2,7 +2,7 @@
 
 Download a file with whatever the machine already has.
 
-Paste this into any shell. It prompts for a URL, then downloads it with the first of `curl`, `wget`, `python`, `perl`, `node`, `openssl`, or bash `/dev/tcp` that works. Nothing is installed.
+Paste this into any shell. It prompts for a URL and a filename, then downloads the file with the first of `curl`, `wget`, `python`, `perl`, `node`, `openssl`, or bash `/dev/tcp` that works. Nothing is installed.
 
 ```sh
 getit() {
@@ -17,9 +17,10 @@ getit() {
 		esac
 		shift
 	done
-	[ -n "${u:-}" ] || { printf 'URL: ' >&2; read -r u 2>/dev/null </dev/tty || return 2; }
+	[ -n "${u:-}" ] || { i=1; printf 'URL: ' >&2; read -r u 2>/dev/null </dev/tty || return 2; }
 	[ -n "${u:-}" ] || { echo "usage: getit [-v] [-o OUT] URL" >&2; return 2; }
-	[ -n "$o" ] || o=$(basename "$u"); [ "$o" ] && [ "$o" != / ] || o=index.html
+	d=$(basename "$u"); [ "$d" ] && [ "$d" != / ] || d=index.html
+	[ -n "$o" ] || { [ "${i:-}" ] && { printf 'save as [%s]: ' "$d" >&2; read -r o 2>/dev/null </dev/tty; }; [ -n "$o" ] || o=$d; }
 	r=${u#*://}; s=${u%%://*}; hp=${r%%/*}; p=/${r#*/}; [ "$r" = "$hp" ] && p=/
 	h=${hp%%:*}; q=${hp##*:}; [ "$q" = "$hp" ] && { [ "$s" = https ] && q=443 || q=80; }
 	has() { command -v "$1" >/dev/null 2>&1; }

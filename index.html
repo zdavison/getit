@@ -41,9 +41,10 @@
 		esac
 		shift
 	done
-	[ -n "${u:-}" ] || { printf 'URL: ' &gt;&amp;2; read -r u 2&gt;/dev/null &lt;/dev/tty || return 2; }
+	[ -n "${u:-}" ] || { i=1; printf 'URL: ' &gt;&amp;2; read -r u 2&gt;/dev/null &lt;/dev/tty || return 2; }
 	[ -n "${u:-}" ] || { echo "usage: getit [-v] [-o OUT] URL" &gt;&amp;2; return 2; }
-	[ -n "$o" ] || o=$(basename "$u"); [ "$o" ] &amp;&amp; [ "$o" != / ] || o=index.html
+	d=$(basename "$u"); [ "$d" ] &amp;&amp; [ "$d" != / ] || d=index.html
+	[ -n "$o" ] || { [ "${i:-}" ] &amp;&amp; { printf 'save as [%s]: ' "$d" &gt;&amp;2; read -r o 2&gt;/dev/null &lt;/dev/tty; }; [ -n "$o" ] || o=$d; }
 	r=${u#*://}; s=${u%%://*}; hp=${r%%/*}; p=/${r#*/}; [ "$r" = "$hp" ] &amp;&amp; p=/
 	h=${hp%%:*}; q=${hp##*:}; [ "$q" = "$hp" ] &amp;&amp; { [ "$s" = https ] &amp;&amp; q=443 || q=80; }
 	has() { command -v "$1" &gt;/dev/null 2&gt;&amp;1; }
