@@ -4,259 +4,96 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>getit</title>
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.9.0/styles/github-dark.min.css">
 <style>
-  :root {
-    --bg: #0d1117; --border: #30363d; --fg: #e6edf3; --muted: #8b949e;
-    --accent: #58d364; --accent-dim: #2ea043; --code-bg: #010409;
-    --mono: ui-monospace, "SF Mono", "Cascadia Code", "JetBrains Mono", Menlo, Consolas, monospace;
-  }
-  * { box-sizing: border-box; }
-  body {
-    margin: 0; min-height: 100vh; background: var(--bg); color: var(--fg);
-    font-family: var(--mono); display: flex; align-items: center; justify-content: center;
-    padding: 24px;
-  }
-  .code {
-    position: relative; width: 100%; max-width: 860px;
-    background: var(--code-bg); border: 1px solid var(--border); border-radius: 10px;
-  }
-  pre {
-    margin: 0; padding: 20px 20px 20px 22px; overflow-x: auto;
-    font-size: 0.9rem; line-height: 1.55; color: var(--fg);
-  }
-  .copy {
-    position: absolute; top: 10px; right: 10px;
-    background: var(--bg); border: 1px solid var(--border); color: var(--muted);
-    font-family: var(--mono); font-size: 0.75rem; padding: 5px 11px; border-radius: 6px;
-    cursor: pointer; transition: color .12s, border-color .12s;
-  }
-  .copy:hover { color: var(--fg); border-color: var(--muted); }
-  .copy.ok { color: var(--accent); border-color: var(--accent-dim); }
+  :root { --bg:#0d1117; --border:#30363d; --fg:#e6edf3; --muted:#8b949e; --accent:#58d364; --accent-dim:#2ea043;
+    --mono:ui-monospace,"SF Mono","Cascadia Code","JetBrains Mono",Menlo,Consolas,monospace; }
+  * { box-sizing:border-box; }
+  body { margin:0; min-height:100vh; background:var(--bg); color:var(--fg); font-family:var(--mono);
+    padding:40px 20px; display:flex; flex-direction:column; align-items:center; }
+  main { width:100%; max-width:860px; }
+  h1 { font-size:2rem; margin:0; }
+  h1 .p { color:var(--accent); }
+  p.tag { color:var(--muted); margin:6px 0 24px; }
+  .code { position:relative; }
+  pre { margin:0; border:1px solid var(--border); border-radius:10px; }
+  pre code.hljs { padding:20px 20px 20px 22px; border-radius:10px; font-size:.9rem; line-height:1.55; }
+  .copy { position:absolute; top:10px; right:10px; background:var(--bg); border:1px solid var(--border);
+    color:var(--muted); font-family:var(--mono); font-size:.75rem; padding:5px 11px; border-radius:6px; cursor:pointer; }
+  .copy:hover { color:var(--fg); border-color:var(--muted); }
+  .copy.ok { color:var(--accent); border-color:var(--accent-dim); }
 </style>
 </head>
 <body>
+<main>
+  <h1><span class="p">$</span> getit</h1>
+  <p class="tag">Download a file with whatever the machine already has.</p>
   <div class="code">
-<pre>cat &gt; getit &lt;&lt;'__GETIT_EOF__' &amp;&amp; chmod +x getit
+    <pre><code class="language-bash">cat &gt; getit &lt;&lt;'__GETIT_EOF__' &amp;&amp; chmod +x getit
 #!/bin/sh
-# getit — download a URL by whatever means the box happens to have.
-# Tries real HTTP clients first, then language runtimes, then raw sockets,
-# stopping at the first that succeeds. POSIX sh; no bashisms in the driver.
-#
-# Usage:  getit [-v] [-o OUTFILE] URL
-#         getit https://example.com/file.tgz
-#         getit -v -o out.bin https://example.com/file.bin
-#
-# Also usable as a pasteable function: paste this whole file into a shell,
-# then call `getit URL`. The invocation at the bottom is guarded so sourcing
-# it does not trigger a download.
-
+# getit [-v] [-o OUT] URL — download URL with whatever the machine has.
 getit() {
-	_gi_verbose=0
-	_gi_out=
+	v= o=
 	while [ $# -gt 0 ]; do
 		case $1 in
-			-v|--verbose) _gi_verbose=1 ;;
-			-o|--output) shift; _gi_out=$1 ;;
-			-o*) _gi_out=${1#-o} ;;
-			-h|--help)
-				echo "usage: getit [-v] [-o OUTFILE] URL" &gt;&amp;2
-				return 2 ;;
-			-*) echo "getit: unknown option: $1" &gt;&amp;2; return 2 ;;
-			*) _gi_url=$1 ;;
+			-v) v=1 ;;
+			-o) o=$2; shift ;;
+			-o*) o=${1#-o} ;;
+			-*) echo "getit: bad option $1" &gt;&amp;2; return 2 ;;
+			*) u=$1 ;;
 		esac
 		shift
 	done
+	[ -n "${u:-}" ] || { echo "usage: getit [-v] [-o OUT] URL" &gt;&amp;2; return 2; }
+	[ -n "$o" ] || o=$(basename "$u"); [ "$o" ] &amp;&amp; [ "$o" != / ] || o=index.html
+	r=${u#*://}; s=${u%%://*}; hp=${r%%/*}; p=/${r#*/}; [ "$r" = "$hp" ] &amp;&amp; p=/
+	h=${hp%%:*}; q=${hp##*:}; [ "$q" = "$hp" ] &amp;&amp; { [ "$s" = https ] &amp;&amp; q=443 || q=80; }
+	has() { command -v "$1" &gt;/dev/null 2&gt;&amp;1; }
+	ok() { [ "$v" ] &amp;&amp; echo "getit: via $1" &gt;&amp;2; return 0; }
 
-	[ -n "${_gi_url:-}" ] || { echo "usage: getit [-v] [-o OUTFILE] URL" &gt;&amp;2; return 2; }
-	[ -n "$_gi_out" ] || _gi_out=$(basename "$_gi_url")
-	[ -n "$_gi_out" ] &amp;&amp; [ "$_gi_out" != "/" ] || _gi_out=index.html
-
-	_gi_scheme=$(printf '%s' "$_gi_url" | sed -n 's,^\([a-zA-Z][a-zA-Z0-9+.-]*\)://.*,\1,p')
-	_gi_rest=${_gi_url#*://}
-	_gi_hostport=${_gi_rest%%/*}
-	_gi_path=/${_gi_rest#*/}
-	[ "$_gi_rest" = "$_gi_hostport" ] &amp;&amp; _gi_path=/
-	_gi_host=${_gi_hostport%%:*}
-	_gi_port=${_gi_hostport##*:}
-	[ "$_gi_port" = "$_gi_hostport" ] &amp;&amp; { [ "$_gi_scheme" = https ] &amp;&amp; _gi_port=443 || _gi_port=80; }
-
-	_gi_log() { [ "$_gi_verbose" = 1 ] &amp;&amp; echo "getit: trying $*" &gt;&amp;2; return 0; }
-	_gi_win() { [ "$_gi_verbose" = 1 ] &amp;&amp; echo "getit: got $_gi_out via $1" &gt;&amp;2; return 0; }
-	_gi_has() { command -v "$1" &gt;/dev/null 2&gt;&amp;1; }
-
-	# --- Tier 1: real HTTP clients (HTTPS + redirects for free) ---------------
-	if _gi_has curl; then
-		_gi_log curl
-		if curl -fsSL -o "$_gi_out" "$_gi_url"; then _gi_win curl; return 0; fi
-	fi
-	if _gi_has wget; then
-		_gi_log wget
-		if wget -q -O "$_gi_out" "$_gi_url"; then _gi_win wget; return 0; fi
-	fi
-	if _gi_has busybox &amp;&amp; busybox wget --help &gt;/dev/null 2&gt;&amp;1; then
-		_gi_log "busybox wget"
-		if busybox wget -O "$_gi_out" "$_gi_url" &gt;/dev/null 2&gt;&amp;1; then _gi_win "busybox wget"; return 0; fi
-	fi
-	if _gi_has fetch; then   # FreeBSD
-		_gi_log fetch
-		if fetch -q -o "$_gi_out" "$_gi_url"; then _gi_win fetch; return 0; fi
-	fi
-
-	# --- Tier 2: language runtimes (HTTPS + redirects, uses system CAs) --------
-	if _gi_has python3; then
-		_gi_log python3
-		if python3 - "$_gi_url" "$_gi_out" 2&gt;/dev/null &lt;&lt;'PY' ; then _gi_win python3; return 0; fi
-import sys, urllib.request
-req = urllib.request.Request(sys.argv[1], headers={"User-Agent": "getit"})
-with urllib.request.urlopen(req) as r, open(sys.argv[2], "wb") as f:
-    while True:
-        chunk = r.read(65536)
-        if not chunk: break
-        f.write(chunk)
-PY
-	fi
-	if _gi_has python2; then
-		_gi_log python2
-		if python2 - "$_gi_url" "$_gi_out" 2&gt;/dev/null &lt;&lt;'PY' ; then _gi_win python2; return 0; fi
-import sys, urllib2
-r = urllib2.urlopen(urllib2.Request(sys.argv[1], headers={"User-Agent": "getit"}))
-open(sys.argv[2], "wb").write(r.read())
-PY
-	fi
-	if _gi_has perl; then
-		_gi_log "perl HTTP::Tiny"
-		if perl -MHTTP::Tiny -e 'exit(HTTP::Tiny-&gt;new-&gt;mirror($ARGV[0],$ARGV[1])-&gt;{success}?0:1)' "$_gi_url" "$_gi_out" 2&gt;/dev/null; then
-			_gi_win "perl HTTP::Tiny"; return 0
-		fi
-	fi
-	if _gi_has ruby; then
-		_gi_log ruby
-		if ruby -ropen-uri -e 'URI.open(ARGV[0]){|i| IO.copy_stream(i, ARGV[1])}' "$_gi_url" "$_gi_out" 2&gt;/dev/null; then
-			_gi_win ruby; return 0
-		fi
-	fi
-	if _gi_has php; then
-		_gi_log php
-		if php -r 'exit(@copy($argv[1],$argv[2])?0:1);' "$_gi_url" "$_gi_out" 2&gt;/dev/null; then _gi_win php; return 0; fi
-	fi
-	# node/bun share one script (global fetch, require, Buffer, process.env);
-	# deno needs its own (permission flags, Deno.* API). URL/out passed via env
-	# to sidestep per-runtime argv differences.
-	for _gi_js in node bun; do
-		if _gi_has "$_gi_js"; then
-			_gi_log "$_gi_js"
-			if GETIT_URL=$_gi_url GETIT_OUT=$_gi_out "$_gi_js" -e '
-				const fs = require("fs");
-				fetch(process.env.GETIT_URL)
-					.then(r =&gt; { if (!r.ok) process.exit(1); return r.arrayBuffer(); })
-					.then(b =&gt; fs.writeFileSync(process.env.GETIT_OUT, Buffer.from(b)))
-					.catch(() =&gt; process.exit(1));' 2&gt;/dev/null &amp;&amp; [ -s "$_gi_out" ]; then
-				_gi_win "$_gi_js"; return 0
-			fi
-		fi
+	has curl &amp;&amp; curl -fsSL -o "$o" "$u" &amp;&amp; { ok curl; return; }
+	has wget &amp;&amp; wget -qO "$o" "$u" &amp;&amp; { ok wget; return; }
+	has busybox &amp;&amp; busybox wget -qO "$o" "$u" 2&gt;/dev/null &amp;&amp; { ok busybox; return; }
+	has fetch &amp;&amp; fetch -qo "$o" "$u" &amp;&amp; { ok fetch; return; }
+	has python3 &amp;&amp; python3 -c 'import sys,urllib.request as R;R.urlretrieve(*sys.argv[1:])' "$u" "$o" 2&gt;/dev/null &amp;&amp; { ok python3; return; }
+	has python2 &amp;&amp; python2 -c 'import sys,urllib2;open(sys.argv[2],"wb").write(urllib2.urlopen(sys.argv[1]).read())' "$u" "$o" 2&gt;/dev/null &amp;&amp; { ok python2; return; }
+	has perl &amp;&amp; perl -MHTTP::Tiny -e 'exit(!HTTP::Tiny-&gt;new-&gt;mirror($ARGV[0],$ARGV[1])-&gt;{success})' "$u" "$o" 2&gt;/dev/null &amp;&amp; { ok perl; return; }
+	has ruby &amp;&amp; ruby -ropen-uri -e 'IO.copy_stream(URI.open(ARGV[0]),ARGV[1])' "$u" "$o" 2&gt;/dev/null &amp;&amp; { ok ruby; return; }
+	has php &amp;&amp; php -r 'exit(@copy($argv[1],$argv[2])?0:1);' "$u" "$o" 2&gt;/dev/null &amp;&amp; { ok php; return; }
+	for j in node bun; do
+		has $j &amp;&amp; GU=$u GO=$o $j -e 'const f=require("fs");fetch(process.env.GU).then(r=&gt;r.ok?r.arrayBuffer():process.exit(1)).then(b=&gt;f.writeFileSync(process.env.GO,Buffer.from(b))).catch(()=&gt;process.exit(1))' 2&gt;/dev/null &amp;&amp; [ -s "$o" ] &amp;&amp; { ok $j; return; }
 	done
-	if _gi_has deno; then
-		_gi_log deno
-		if GETIT_URL=$_gi_url GETIT_OUT=$_gi_out deno eval --allow-net --allow-env --allow-write '
-			const r = await fetch(Deno.env.get("GETIT_URL"));
-			if (!r.ok) Deno.exit(1);
-			await Deno.writeFile(Deno.env.get("GETIT_OUT"), new Uint8Array(await r.arrayBuffer()));' \
-			2&gt;/dev/null &amp;&amp; [ -s "$_gi_out" ]; then
-			_gi_win deno; return 0
-		fi
-	fi
+	has deno &amp;&amp; GU=$u GO=$o deno eval --allow-net --allow-env --allow-write 'const r=await fetch(Deno.env.get("GU"));if(!r.ok)Deno.exit(1);await Deno.writeFile(Deno.env.get("GO"),new Uint8Array(await r.arrayBuffer()))' 2&gt;/dev/null &amp;&amp; [ -s "$o" ] &amp;&amp; { ok deno; return; }
 
-	# --- Tier 3: raw sockets (last resort) ------------------------------------
-	# openssl handles TLS; nc/dev-tcp are plaintext HTTP only. These speak HTTP
-	# by hand: they do NOT follow redirects and — unlike the clients above — must
-	# check the status line themselves, or a 3xx/4xx/5xx body gets saved as if it
-	# were the file. _gi_save_body enforces 2xx. High-level clients come first
-	# precisely because they handle redirects and status for free.
-	_gi_tmp=${TMPDIR:-/tmp}/getit.$$
-	if [ "$_gi_scheme" = https ] &amp;&amp; _gi_has openssl; then
-		_gi_log "openssl s_client"
-		if _gi_req | openssl s_client -quiet -connect "$_gi_host:$_gi_port" &gt;"$_gi_tmp" 2&gt;/dev/null \
-			&amp;&amp; _gi_save_body; then
-			rm -f "$_gi_tmp"; _gi_win "openssl s_client"; return 0
-		fi
-		rm -f "$_gi_tmp"
-	fi
-	if [ "$_gi_scheme" != https ] &amp;&amp; _gi_has nc; then
-		_gi_log "nc"
-		if _gi_req | nc "$_gi_host" "$_gi_port" &gt;"$_gi_tmp" 2&gt;/dev/null \
-			&amp;&amp; _gi_save_body; then
-			rm -f "$_gi_tmp"; _gi_win "nc"; return 0
-		fi
-		rm -f "$_gi_tmp"
-	fi
-	if [ "$_gi_scheme" != https ] &amp;&amp; [ -n "${BASH_VERSION:-}" ]; then
-		_gi_log "bash /dev/tcp"
-		if _gi_devtcp &amp;&amp; _gi_save_body; then
-			rm -f "$_gi_tmp"; _gi_win "bash /dev/tcp"; return 0
-		fi
-		rm -f "$_gi_tmp"
-	fi
+	t=${TMPDIR:-/tmp}/getit.$$
+	req() { printf 'GET %s HTTP/1.0\r\nHost: %s\r\nConnection: close\r\n\r\n' "$p" "$h"; }
+	body() { case $(sed -n '1s/\r$//;1s/^HTTP[^ ]* \([0-9][0-9][0-9]\).*/\1/p' "$t") in 2??) ;; *) return 1 ;; esac; sed '1,/^\r\{0,1\}$/d' "$t" &gt;"$o"; [ -s "$o" ]; }
+	[ "$s" = https ] &amp;&amp; has openssl &amp;&amp; { req | openssl s_client -quiet -connect "$h:$q" &gt;"$t" 2&gt;/dev/null &amp;&amp; body &amp;&amp; { rm -f "$t"; ok openssl; return; }; rm -f "$t"; }
+	[ "$s" != https ] &amp;&amp; has nc &amp;&amp; { req | nc "$h" "$q" &gt;"$t" 2&gt;/dev/null &amp;&amp; body &amp;&amp; { rm -f "$t"; ok nc; return; }; rm -f "$t"; }
+	[ "$s" != https ] &amp;&amp; [ -n "${BASH_VERSION:-}" ] &amp;&amp; { ( exec 2&gt;/dev/null 3&lt;&gt;"/dev/tcp/$h/$q" || exit 1; req &gt;&amp;3; cat &lt;&amp;3 &gt;"$t" ) &amp;&amp; body &amp;&amp; { rm -f "$t"; ok /dev/tcp; return; }; rm -f "$t"; }
 
-	# A failed curl/wget attempt truncates the target to an empty file; don't
-	# leave that 0-byte artifact behind. A non-empty file is left as-is.
-	[ -f "$_gi_out" ] &amp;&amp; [ ! -s "$_gi_out" ] &amp;&amp; rm -f "$_gi_out"
-	echo "getit: no working download method for $_gi_url" &gt;&amp;2
-	return 1
+	rm -f "$t"; [ -s "$o" ] || rm -f "$o" 2&gt;/dev/null
+	echo "getit: no method worked for $u" &gt;&amp;2; return 1
 }
-
-# The by-hand HTTP/1.0 request shared by the raw-socket methods.
-_gi_req() {
-	printf 'GET %s HTTP/1.0\r\nHost: %s\r\nUser-Agent: getit\r\nConnection: close\r\n\r\n' \
-		"$_gi_path" "$_gi_host"
-}
-
-# Accept only a 2xx response; strip headers from _gi_tmp into the output file.
-# Guards the raw paths against silently saving an error or redirect page.
-_gi_save_body() {
-	_gi_code=$(sed -n '1s/\r$//;1s/^[Hh][Tt][Tt][Pp][^ ]* \([0-9][0-9][0-9]\).*/\1/p' "$_gi_tmp")
-	case $_gi_code in
-		2[0-9][0-9]) ;;
-		*) return 1 ;;
-	esac
-	sed '1,/^\r\{0,1\}$/d' "$_gi_tmp" &gt; "$_gi_out"
-	[ -s "$_gi_out" ]
-}
-
-# Separated out because /dev/tcp is a bash-only builtin and would be a syntax
-# error in a strict POSIX sh; only ever reached when BASH_VERSION is set.
-# The socket work runs in a subshell so `exec`'s stderr redirect and any
-# redirection-failure exit stay contained and never touch the caller's fd 2.
-# Writes the full response (headers included) to _gi_tmp; the caller runs
-# _gi_save_body to check status and strip headers.
-_gi_devtcp() {
-	(
-		exec 2&gt;/dev/null
-		exec 3&lt;&gt;"/dev/tcp/$_gi_host/$_gi_port" || exit 1
-		_gi_req &gt;&amp;3
-		cat &lt;&amp;3 &gt; "$_gi_tmp"
-	)
-}
-
-# Run only when executed directly (argv0 contains "getit"), not when pasted
-# into an interactive shell or sourced (argv0 is then the shell name).
-case "$0" in
-	*getit*) getit "$@" ;;
-esac
-__GETIT_EOF__
-
-# now run it:  ./getit https://example.com/app.tar.gz</pre>
+case $0 in *getit*) getit "$@" ;; esac
+__GETIT_EOF__</code></pre>
   </div>
+</main>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.9.0/highlight.min.js"></script>
 <script>
-  var block = document.querySelector('.code');
+  hljs.highlightAll();
+  var box = document.querySelector('.code');
+  var code = box.querySelector('code');
+  var raw = code.textContent;
   var btn = document.createElement('button');
   btn.className = 'copy'; btn.type = 'button'; btn.textContent = 'copy';
-  btn.addEventListener('click', function () {
-    navigator.clipboard.writeText(block.querySelector('pre').textContent).then(function () {
+  btn.onclick = function () {
+    navigator.clipboard.writeText(raw).then(function () {
       btn.textContent = 'copied'; btn.classList.add('ok');
       setTimeout(function () { btn.textContent = 'copy'; btn.classList.remove('ok'); }, 1400);
     });
-  });
-  block.appendChild(btn);
+  };
+  box.appendChild(btn);
 </script>
 </body>
 </html>
