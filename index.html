@@ -29,10 +29,7 @@
   <h1><span class="p">$</span> getit</h1>
   <p class="tag">Download a file with whatever the machine already has.</p>
   <div class="code">
-    <pre><code class="language-bash">cat &gt; getit &lt;&lt;'__GETIT_EOF__' &amp;&amp; chmod +x getit
-#!/bin/sh
-# getit [-v] [-o OUT] URL — download URL with whatever the machine has.
-getit() {
+    <pre><code class="language-bash">getit() {
 	v= o=
 	while [ $# -gt 0 ]; do
 		case $1 in
@@ -44,6 +41,7 @@ getit() {
 		esac
 		shift
 	done
+	[ -n "${u:-}" ] || { printf 'URL: ' &gt;&amp;2; read -r u 2&gt;/dev/null &lt;/dev/tty || return 2; }
 	[ -n "${u:-}" ] || { echo "usage: getit [-v] [-o OUT] URL" &gt;&amp;2; return 2; }
 	[ -n "$o" ] || o=$(basename "$u"); [ "$o" ] &amp;&amp; [ "$o" != / ] || o=index.html
 	r=${u#*://}; s=${u%%://*}; hp=${r%%/*}; p=/${r#*/}; [ "$r" = "$hp" ] &amp;&amp; p=/
@@ -75,8 +73,7 @@ getit() {
 	rm -f "$t"; [ -s "$o" ] || rm -f "$o" 2&gt;/dev/null
 	echo "getit: no method worked for $u" &gt;&amp;2; return 1
 }
-case $0 in *getit*) getit "$@" ;; esac
-__GETIT_EOF__</code></pre>
+getit -v</code></pre>
   </div>
 </main>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.9.0/highlight.min.js"></script>

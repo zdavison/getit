@@ -12,6 +12,7 @@ getit() {
 		esac
 		shift
 	done
+	[ -n "${u:-}" ] || { printf 'URL: ' >&2; read -r u 2>/dev/null </dev/tty || return 2; }
 	[ -n "${u:-}" ] || { echo "usage: getit [-v] [-o OUT] URL" >&2; return 2; }
 	[ -n "$o" ] || o=$(basename "$u"); [ "$o" ] && [ "$o" != / ] || o=index.html
 	r=${u#*://}; s=${u%%://*}; hp=${r%%/*}; p=/${r#*/}; [ "$r" = "$hp" ] && p=/

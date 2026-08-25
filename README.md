@@ -2,16 +2,9 @@
 
 Download a file with whatever the machine already has.
 
-`getit` tries `curl`, `wget`, `python`, `perl`, `node`, `openssl`, and bash `/dev/tcp` in turn. It stops at the first that works.
-
-## Install
-
-Paste this into any shell. It writes the whole script to `getit` with no download tool, no editor, and no network.
+Paste this into any shell. It prompts for a URL, then downloads it with the first of `curl`, `wget`, `python`, `perl`, `node`, `openssl`, or bash `/dev/tcp` that works. Nothing is installed.
 
 ```sh
-cat > getit <<'__GETIT_EOF__' && chmod +x getit
-#!/bin/sh
-# getit [-v] [-o OUT] URL — download URL with whatever the machine has.
 getit() {
 	v= o=
 	while [ $# -gt 0 ]; do
@@ -24,6 +17,7 @@ getit() {
 		esac
 		shift
 	done
+	[ -n "${u:-}" ] || { printf 'URL: ' >&2; read -r u 2>/dev/null </dev/tty || return 2; }
 	[ -n "${u:-}" ] || { echo "usage: getit [-v] [-o OUT] URL" >&2; return 2; }
 	[ -n "$o" ] || o=$(basename "$u"); [ "$o" ] && [ "$o" != / ] || o=index.html
 	r=${u#*://}; s=${u%%://*}; hp=${r%%/*}; p=/${r#*/}; [ "$r" = "$hp" ] && p=/
@@ -55,16 +49,7 @@ getit() {
 	rm -f "$t"; [ -s "$o" ] || rm -f "$o" 2>/dev/null
 	echo "getit: no method worked for $u" >&2; return 1
 }
-case $0 in *getit*) getit "$@" ;; esac
-__GETIT_EOF__
-```
-
-## Use
-
-```sh
-./getit https://example.com/app.tar.gz
-./getit -o out.bin https://example.com/file.bin
-./getit -v https://example.com/          # show which method won
+getit -v
 ```
 
 <https://zdavison.github.io/getit/>
